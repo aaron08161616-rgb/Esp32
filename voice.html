@@ -1,78 +1,646 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <title>ESP32 電腦麥克風聲控</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 語音控制居家照護系統 — 專題簡報</title>
   <style>
-    body { font-family: Arial, sans-serif; max-width: 560px; margin: 40px auto; padding: 16px; }
-    input, button { font-size: 16px; padding: 8px 14px; margin: 6px 4px 6px 0; }
-    .box { background: #f4f4f6; padding: 14px; border-radius: 8px; margin-top: 14px; }
+    :root {
+      --bg-primary: #0f172a;
+      --bg-card: #1e293b;
+      --accent: #38bdf8;
+      --accent-green: #34d399;
+      --accent-amber: #fbbf24;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.2);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-main);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Progress Bar */
+    .progress-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 4px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-green));
+      transition: width 0.3s ease;
+      z-index: 100;
+    }
+
+    /* Top Bar */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 28px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      z-index: 50;
+    }
+
+    .brand {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      border: none;
+    }
+
+    .btn-primary:hover {
+      background: #7dd3fc;
+      color: #0f172a;
+    }
+
+    /* Slides Viewport */
+    main {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 48px;
+    }
+
+    .slide {
+      display: none;
+      width: 100%;
+      max-width: 1060px;
+      animation: fadeIn 0.35s ease;
+    }
+
+    .slide.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .tag {
+      display: inline-block;
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      font-size: 2.8rem;
+      line-height: 1.25;
+      margin-bottom: 18px;
+      background: linear-gradient(135deg, #ffffff 30%, var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    h2 {
+      font-size: 2rem;
+      margin-bottom: 22px;
+      color: #fff;
+      border-left: 4px solid var(--accent);
+      padding-left: 14px;
+    }
+
+    p.subtitle {
+      font-size: 1.2rem;
+      color: var(--text-muted);
+      line-height: 1.6;
+      max-width: 780px;
+    }
+
+    /* Grid & Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+    }
+
+    .card h3 {
+      color: var(--accent);
+      font-size: 1.15rem;
+      margin-bottom: 10px;
+    }
+
+    .card p, .card li {
+      color: var(--text-muted);
+      font-size: 0.98rem;
+      line-height: 1.6;
+    }
+
+    .card ul {
+      padding-left: 18px;
+    }
+
+    /* Architecture Flow */
+    .flow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 28px 0;
+      flex-wrap: wrap;
+    }
+
+    .flow-box {
+      flex: 1;
+      min-width: 170px;
+      background: var(--bg-card);
+      border: 1px solid var(--accent);
+      border-radius: 12px;
+      padding: 18px 14px;
+      text-align: center;
+    }
+
+    .flow-box strong {
+      display: block;
+      color: #fff;
+      font-size: 1.05rem;
+      margin-bottom: 6px;
+    }
+
+    .flow-box span {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .flow-arrow {
+      font-size: 1.5rem;
+      color: var(--accent-green);
+      font-weight: bold;
+    }
+
+    /* Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-card);
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+
+    th, td {
+      padding: 14px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.95rem;
+    }
+
+    th {
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--accent);
+    }
+
+    td {
+      color: #e2e8f0;
+    }
+
+    /* Code block */
+    pre {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      font-family: "Fira Code", Consolas, monospace;
+      font-size: 0.85rem;
+      color: #38bdf8;
+      overflow-x: auto;
+      line-height: 1.5;
+    }
+
+    /* Footer Navigation */
+    footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 28px;
+      border-top: 1px solid var(--border);
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      padding: 20px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--bg-card);
+      border: 1px solid var(--accent);
+      border-radius: 14px;
+      max-width: 620px;
+      width: 100%;
+      padding: 26px;
+    }
+
+    .modal h3 {
+      color: var(--accent);
+      margin-bottom: 14px;
+      font-size: 1.3rem;
+    }
+
+    .modal ol {
+      padding-left: 20px;
+      color: #e2e8f0;
+      line-height: 1.75;
+      margin-bottom: 18px;
+    }
+
+    .modal code {
+      background: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--accent-green);
+    }
+
+    @media (max-width: 768px) {
+      h1 { font-size: 2rem; }
+      h2 { font-size: 1.5rem; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      main { padding: 16px 20px; overflow-y: auto; }
+    }
   </style>
 </head>
 <body>
-  <h2>ESP32 電腦麥克風聲控控制台</h2>
 
-  <label>ESP32 IP：</label>
-  <input id="ip" type="text" value="172.20.10.10" />
-  <br />
-  <button id="micBtn" onclick="startMic()">🎤 開始麥克風語音</button>
-  <button onclick="sendText('打開 LED1')">測試：開燈</button>
-  <button onclick="sendText('關閉 LED1')">測試：關燈</button>
+  <div class="progress-bar" id="progressBar"></div>
 
-  <div class="box">
-    <p><strong>語音辨識內容：</strong><span id="heard">-</span></p>
-    <p><strong>Gemini 回應：</strong><span id="reply">等待指令...</span></p>
-    <p><strong>LED 狀態：</strong>LED1 = <span id="led1">-</span> / LED2 = <span id="led2">-</span></p>
+  <header>
+    <div class="brand">ESP32 SMART CARE SYSTEM</div>
+    <div class="header-actions">
+      <button class="btn" id="toggleOverviewBtn">總覽模式 (G)</button>
+      <button class="btn btn-primary" id="openDeployModalBtn">GitHub Pages 部署教學</button>
+    </div>
+  </header>
+
+  <main id="slidesContainer">
+    <!-- Slide 1 -->
+    <section class="slide active">
+      <span class="tag">物聯網與智慧居家專題</span>
+      <h1>ESP32 語音控制居家照護系統</h1>
+      <p class="subtitle">結合 VS Code (PlatformIO)、Sinric Pro 雲端平台與手機內建語音助理（Google 助理 / Siri），打造免動手、低門檻的無障礙照明與照護環境。</p>
+      <div class="grid-3" style="margin-top: 32px;">
+        <div class="card">
+          <h3>核心控制晶片</h3>
+          <p>ESP32 雙核 Wi-Fi 微控制器</p>
+        </div>
+        <div class="card">
+          <h3>語音互動介面</h3>
+          <p>Google 助理 / Apple Siri 捷徑</p>
+        </div>
+        <div class="card">
+          <h3>開發環境工具</h3>
+          <p>VS Code + PlatformIO IDE</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 2 -->
+    <section class="slide">
+      <span class="tag">01 / 專題動機與痛點</span>
+      <h2>為什麼需要語音控制居家照護？</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>長輩與行動不便者的日常風險</h3>
+          <ul>
+            <li>夜間起床摸黑尋找牆壁開關，容易發生跌倒意外。</li>
+            <li>傳統遙控器按鍵繁雜、字體小，學習門檻高。</li>
+            <li>單純手機 App 觸控對視力退化者仍不夠直覺。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>語音控制帶來的照護價值</h3>
+          <ul>
+            <li><strong>自然直覺</strong>：開口說「打開客廳燈」即可完成操作。</li>
+            <li><strong>零額外穿戴</strong>：直接使用隨身手機或智慧音箱聲控。</li>
+            <li><strong>遠端協助</strong>：照護者外出時也能透過手機確認並切換燈光。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 3 -->
+    <section class="slide">
+      <span class="tag">02 / 系統整體架構</span>
+      <h2>雲端語音橋接架構（Sinric Pro 方案）</h2>
+      <p class="subtitle">將高算力的語音辨識交給手機與雲端處理，ESP32 專注於穩定連網與硬體繼電器控制。</p>
+      <div class="flow">
+        <div class="flow-box">
+          <strong>1. 語音輸入</strong>
+          <span>手機 Siri / Google 助理</span>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-box">
+          <strong>2. 雲端橋接</strong>
+          <span>Sinric Pro IoT 平台</span>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-box">
+          <strong>3. 裝置接收</strong>
+          <span>ESP32 WebSocket 連線</span>
+        </div>
+        <div class="flow-arrow">➔</div>
+        <div class="flow-box">
+          <strong>4. 負載控制</strong>
+          <span>繼電器模組 ➔ 居家燈具</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>架構優勢</h3>
+        <p>無需在 ESP32 外接麥克風與離線語音辨識晶片，大幅降低硬體成本並提升中文辨識準確率。</p>
+      </div>
+    </section>
+
+    <!-- Slide 4 -->
+    <section class="slide">
+      <span class="tag">03 / 技術方案比較</span>
+      <h2>手機語音控制方案評估</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>評估項目</th>
+            <th>方案一：Sinric Pro + 語音助理（本專題採用）</th>
+            <th>方案二：自製 App (MIT App Inventor)</th>
+            <th>方案三：ESP32 本地網頁語音</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>使用體驗</strong></td>
+            <td>直接呼叫「嘿 Siri / Ok Google」，最貼近商業產品</td>
+            <td>需先開啟特定 App 再按麥克風</td>
+            <td>需開啟瀏覽器並輸入區域網路 IP</td>
+          </tr>
+          <tr>
+            <td><strong>連線範圍</strong></td>
+            <td>支援 4G/5G 遠端跨網控制</td>
+            <td>通常限同一個 Wi-Fi 區網</td>
+            <td>限同一個 Wi-Fi 區網</td>
+          </tr>
+          <tr>
+            <td><strong>開發效率</strong></td>
+            <td>套用標準函式庫，快速穩定</td>
+            <td>需額外設計手機端 UI 與邏輯</td>
+            <td>無需安裝 App，但網頁介面較陽春</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Slide 5 -->
+    <section class="slide">
+      <span class="tag">04 / 硬體與開發環境</span>
+      <h2>硬體清單與 VS Code PlatformIO 設定</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>硬體元件清單</h3>
+          <ul>
+            <li><strong>ESP32 開發板</strong>：支援 2.4GHz Wi-Fi 與多組 GPIO。</li>
+            <li><strong>5V 繼電器模組</strong>：隔離低壓控制端與高壓交流電燈。</li>
+            <li><strong>測試指示燈</strong>：LED + 220Ω 電阻（開發階段安全驗證）。</li>
+            <li><strong>杜邦線與供電模組</strong>：穩定 5V 電源供應。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>PlatformIO 設定檔 (platformio.ini)</h3>
+          <pre>[env:esp32dev]
+platform = espressif32
+board = esp32dev
+framework = arduino
+monitor_speed = 115200
+lib_deps =
+    sinricpro/SinricPro@^3.4.0</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 6 -->
+    <section class="slide">
+      <span class="tag">05 / 韌體核心邏輯</span>
+      <h2>ESP32 控制程式架構 (main.cpp)</h2>
+      <pre>#include &lt;WiFi.h&gt;
+#include &lt;SinricPro.h&gt;
+#include &lt;SinricProSwitch.h&gt;
+
+const int lightPin = 2; // 連接繼電器或測試 LED
+
+bool onPowerState(const String &amp;deviceId, bool &amp;state) {
+  digitalWrite(lightPin, state ? HIGH : LOW);
+  return true; // 回傳狀態同步至手機端
+}
+
+void setup() {
+  pinMode(lightPin, OUTPUT);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  SinricProSwitch &amp;mySwitch = SinricPro[SWITCH_ID];
+  mySwitch.onPowerState(onPowerState);
+  SinricPro.begin(APP_KEY, APP_SECRET);
+}
+
+void loop() { SinricPro.handle(); }</pre>
+    </section>
+
+    <!-- Slide 7 -->
+    <section class="slide">
+      <span class="tag">06 / 未來擴充藍圖</span>
+      <h2>從「語音開關燈」延伸至「全方位居家照護」</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>情境一鍵連動</h3>
+          <p>設定「我要睡覺了」語音例行程序，自動關閉客廳主燈並開啟床頭微光小夜燈。</p>
+        </div>
+        <div class="card">
+          <h3>夜間離床感應</h3>
+          <p>結合 PIR 人體紅外線感測器，偵測長輩半夜下床時自動點亮走廊燈，預防跌倒。</p>
+        </div>
+        <div class="card">
+          <h3>異常狀態通報</h3>
+          <p>加入溫濕度感測與緊急按鈕，異常時透過 LINE / 手機推播即時通知家屬。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Slide 8 -->
+    <section class="slide">
+      <span class="tag">Q &amp; A</span>
+      <h1>感謝聆聽</h1>
+      <p class="subtitle">本簡報已封裝為單一靜態網頁（index.html），可直接透過 GitHub Pages 託管分享。</p>
+      <div class="card" style="margin-top: 28px; max-width: 640px;">
+        <h3>操作快捷鍵提示</h3>
+        <p>鍵盤 <strong>← / →</strong> 方向鍵或 <strong>空白鍵</strong> 切換投影片 ｜ 按 <strong>G</strong> 檢視所有頁面總覽</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div id="slideCounter">第 1 / 8 頁</div>
+    <div style="display: flex; gap: 10px;">
+      <button class="btn" id="prevBtn">← 上一頁</button>
+      <button class="btn" id="nextBtn">下一頁 →</button>
+    </div>
+  </footer>
+
+  <!-- GitHub Pages Deploy Modal -->
+  <div class="modal-backdrop" id="deployModal">
+    <div class="modal">
+      <h3>如何將此簡報發佈為 GitHub 網頁連結？</h3>
+      <ol>
+        <li>將本網頁完整程式碼儲存為 <code>index.html</code>。</li>
+        <li>登入 GitHub，點擊右上角 <strong>+</strong> ➔ <strong>New repository</strong>（設為 Public）。</li>
+        <li>點擊 <strong>uploading an existing file</strong>，將 <code>index.html</code> 上傳並 Commit。</li>
+        <li>進入該儲存庫的 <strong>Settings</strong> ➔ 左側選單 <strong>Pages</strong>。</li>
+        <li>在 <strong>Branch</strong> 下拉選單選擇 <code>main</code> 與 <code>/(root)</code>，按下 <strong>Save</strong>。</li>
+        <li>等待約 1 分鐘重新整理，上方即會出現 <code>https://你的帳號.github.io/專案名稱/</code> 公開簡報連結！</li>
+      </ol>
+      <div style="text-align: right;">
+        <button class="btn btn-primary" id="closeDeployModalBtn">我知道了</button>
+      </div>
+    </div>
   </div>
 
   <script>
-    async function sendText(text) {
-      const ip = document.getElementById("ip").value.trim();
-      document.getElementById("heard").textContent = text;
-      document.getElementById("reply").textContent = "傳送至 ESP32 與 Gemini 中...";
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const progressBar = document.getElementById('progressBar');
+    const slideCounter = document.getElementById('slideCounter');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const deployModal = document.getElementById('deployModal');
+    let currentIndex = 0;
 
-      try {
-        const url = `http://${ip}/voice?q=${encodeURIComponent(text)}`;
-        const res = await fetch(url);
-        const data = await res.json();
-        document.getElementById("reply").textContent = data.reply || "(無回覆)";
-        document.getElementById("led1").textContent = data.led1 || "-";
-        document.getElementById("led2").textContent = data.led2 || "-";
-      } catch (err) {
-        document.getElementById("reply").textContent = "連線失敗：" + err;
-      }
+    function updateSlide(index) {
+      if (index < 0) index = 0;
+      if (index >= slides.length) index = slides.length - 1;
+      currentIndex = index;
+
+      slides.forEach((slide, i) => {
+        slide.classList.toggle('active', i === currentIndex);
+      });
+
+      const progress = ((currentIndex + 1) / slides.length) * 100;
+      progressBar.style.width = `${progress}%`;
+      slideCounter.textContent = `第 ${currentIndex + 1} / ${slides.length} 頁`;
     }
 
-    function startMic() {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        alert("請使用支援 Web Speech API 的 Chrome 或 Edge 瀏覽器。");
+    prevBtn.addEventListener('click', () => updateSlide(currentIndex - 1));
+    nextBtn.addEventListener('click', () => updateSlide(currentIndex + 1));
+
+    document.addEventListener('keydown', (e) => {
+      if (deployModal.classList.contains('open')) {
+        if (e.key === 'Escape') deployModal.classList.remove('open');
         return;
       }
+      if (e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+        updateSlide(currentIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        updateSlide(currentIndex - 1);
+      } else if (e.key.toLowerCase() === 'g') {
+        const jump = prompt(`請輸入要跳轉的頁碼 (1 - ${slides.length})：`, currentIndex + 1);
+        if (jump && !isNaN(jump)) updateSlide(Number(jump) - 1);
+      }
+    });
 
-      const rec = new SpeechRecognition();
-      rec.lang = "zh-TW";
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
+    // Touch swipe support
+    let touchStartX = 0;
+    document.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+    });
+    document.addEventListener('touchend', (e) => {
+      const diff = e.changedTouches[0].screenX - touchStartX;
+      if (Math.abs(diff) > 50) {
+        if (diff < 0) updateSlide(currentIndex + 1);
+        else updateSlide(currentIndex - 1);
+      }
+    });
 
-      const btn = document.getElementById("micBtn");
-      btn.textContent = "🔴 聆聽中... 請說話";
+    // Modal controls
+    document.getElementById('openDeployModalBtn').addEventListener('click', () => {
+      deployModal.classList.add('open');
+    });
+    document.getElementById('closeDeployModalBtn').addEventListener('click', () => {
+      deployModal.classList.remove('open');
+    });
+    document.getElementById('toggleOverviewBtn').addEventListener('click', () => {
+      const titles = slides.map((s, idx) => `${idx + 1}. ${s.querySelector('h1, h2').textContent}`).join('\n');
+      const choice = prompt(`簡報大綱（輸入頁碼可直接跳轉）：\n\n${titles}`);
+      if (choice && !isNaN(choice)) updateSlide(Number(choice) - 1);
+    });
 
-      rec.onresult = (e) => {
-        const transcript = e.results[0][0].transcript;
-        sendText(transcript);
-      };
-
-      rec.onerror = (e) => {
-        document.getElementById("reply").textContent = "麥克風辨識錯誤：" + e.error;
-      };
-
-      rec.onend = () => {
-        btn.textContent = "🎤 開始麥克風語音";
-      };
-
-      rec.start();
-    }
+    updateSlide(0);
   </script>
 </body>
 </html>
