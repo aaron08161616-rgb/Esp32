@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <title>ESP32 電腦麥克風聲控</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 560px; margin: 40px auto; padding: 16px; }
+    input, button { font-size: 16px; padding: 8px 14px; margin: 6px 4px 6px 0; }
+    .box { background: #f4f4f6; padding: 14px; border-radius: 8px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <h2>ESP32 電腦麥克風聲控控制台</h2>
+
+  <label>ESP32 IP：</label>
+  <input id="ip" type="text" value="172.20.10.10" />
+  <br />
+  <button id="micBtn" onclick="startMic()">🎤 開始麥克風語音</button>
+  <button onclick="sendText('打開 LED1')">測試：開燈</button>
+  <button onclick="sendText('關閉 LED1')">測試：關燈</button>
+
+  <div class="box">
+    <p><strong>語音辨識內容：</strong><span id="heard">-</span></p>
+    <p><strong>Gemini 回應：</strong><span id="reply">等待指令...</span></p>
+    <p><strong>LED 狀態：</strong>LED1 = <span id="led1">-</span> / LED2 = <span id="led2">-</span></p>
+  </div>
+
+  <script>
+    async function sendText(text) {
+      const ip = document.getElementById("ip").value.trim();
+      document.getElementById("heard").textContent = text;
+      document.getElementById("reply").textContent = "傳送至 ESP32 與 Gemini 中...";
+
+      try {
+        const url = `http://${ip}/voice?q=${encodeURIComponent(text)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        document.getElementById("reply").textContent = data.reply || "(無回覆)";
+        document.getElementById("led1").textContent = data.led1 || "-";
+        document.getElementById("led2").textContent = data.led2 || "-";
+      } catch (err) {
+        document.getElementById("reply").textContent = "連線失敗：" + err;
+      }
+    }
+
+    function startMic() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert("請使用支援 Web Speech API 的 Chrome 或 Edge 瀏覽器。");
+        return;
+      }
+
+      const rec = new SpeechRecognition();
+      rec.lang = "zh-TW";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      const btn = document.getElementById("micBtn");
+      btn.textContent = "🔴 聆聽中... 請說話";
+
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        sendText(transcript);
+      };
+
+      rec.onerror = (e) => {
+        document.getElementById("reply").textContent = "麥克風辨識錯誤：" + e.error;
+      };
+
+      rec.onend = () => {
+        btn.textContent = "🎤 開始麥克風語音";
+      };
+
+      rec.start();
+    }
+  </script>
+</body>
+</html>
